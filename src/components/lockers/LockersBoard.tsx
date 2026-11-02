@@ -26,8 +26,8 @@ function computeValidTill(startDate: string, durationMonths: 1 | 3) {
 }
 
 function isCustomValidity(locker: LockerStatus) {
-  if (locker.duration_months !== 1 && locker.duration_months !== 3) return false;
   if (!locker.assigned_at || !locker.valid_till) return false;
+  if (locker.duration_months !== 1 && locker.duration_months !== 3) return true;
   return locker.valid_till !== computeValidTill(locker.assigned_at, locker.duration_months);
 }
 
@@ -44,9 +44,9 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
   const [memberId, setMemberId] = useState(members[0]?.member_id ?? "");
   const [memberQuery, setMemberQuery] = useState("");
   const [showMemberOptions, setShowMemberOptions] = useState(false);
-  const [assignedAt, setAssignedAt] = useState(todayStr());
+  const [startDate, setStartDate] = useState(todayStr());
   const [durationMonths, setDurationMonths] = useState<LockerDuration>(1);
-  const [customValidTill, setCustomValidTill] = useState(todayStr());
+  const [endDate, setEndDate] = useState(computeValidTill(todayStr(), 1));
   const [price, setPrice] = useState<number | "">("");
   const [paymentMethod, setPaymentMethod] = useState<LockerPaymentMethod>("cash");
   const [cashAmount, setCashAmount] = useState<number | "">("");
@@ -91,9 +91,9 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
     const res = await allocateLocker({
       lockerId: selected.locker_id,
       memberId,
-      assignedAt,
-      durationMonths: durationMonths === "custom" ? 1 : durationMonths,
-      validTill: durationMonths === "custom" ? customValidTill : undefined,
+      startDate,
+      durationMonths: durationMonths === "custom" ? null : durationMonths,
+      endDate,
       price: Number(price),
       paymentMethod,
       cashAmount: paymentMethod === "cash_upi" ? Number(cashAmount) : undefined,
@@ -129,9 +129,9 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
     const res = await updateLockerAllocation({
       allocationId: selected.allocation_id,
       memberId,
-      assignedAt,
-      durationMonths: durationMonths === "custom" ? 1 : durationMonths,
-      validTill: durationMonths === "custom" ? customValidTill : undefined,
+      startDate,
+      durationMonths: durationMonths === "custom" ? null : durationMonths,
+      endDate,
       price: Number(price),
       paymentMethod,
       cashAmount: paymentMethod === "cash_upi" ? Number(cashAmount) : undefined,
@@ -201,11 +201,12 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                   setSelected(locker);
                   setError(null);
                   setIsEditing(false);
-                  setAssignedAt(locker.assigned_at ?? todayStr());
+                  const nextStartDate = locker.assigned_at ?? todayStr();
+                  setStartDate(nextStartDate);
                   setDurationMonths(
                     isCustomValidity(locker) ? "custom" : (locker.duration_months === 1 || locker.duration_months === 3 ? locker.duration_months : 1),
                   );
-                  setCustomValidTill(locker.valid_till ?? todayStr());
+                  setEndDate(locker.valid_till ?? computeValidTill(nextStartDate, locker.duration_months === 3 ? 3 : 1));
                   setPrice(locker.price ?? "");
                   setPaymentMethod(locker.payment_method ?? "cash");
                   setCashAmount(locker.cash_amount ?? "");
@@ -217,12 +218,13 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                     setMemberQuery("");
                     setPrice("");
                     setDurationMonths(1);
-                    setCustomValidTill(todayStr());
+                    setStartDate(todayStr());
+                    setEndDate(computeValidTill(todayStr(), 1));
                     setPaymentMethod("cash");
                     setCashAmount("");
                     setUpiAmount("");
                     setNotes("");
-                    setAssignedAt(todayStr());
+                    setStartDate(todayStr());
                   }
                 }}
                 className={`rounded-xl border px-3 py-3 text-left transition ${
@@ -256,7 +258,7 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
               initial={{ opacity: 0, y: 12, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
-              className="fixed left-1/2 top-1/2 z-50 w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-ink-line/10 bg-parchment p-6 shadow-2xl"
+              className="fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-md -translate-x-1/2 -translate-y-1/2 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-ink-line/10 bg-parchment p-5 shadow-2xl sm:w-[90vw] sm:p-6"
             >
               <div className="mb-4 flex items-start justify-between">
                 <div>
@@ -277,13 +279,13 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                     <p className="text-sm font-medium text-ink-text">{selected.full_name}</p>
                     <p className="text-xs text-ink-text/55">{selected.phone}</p>
                     <p className="mt-2 text-xs text-ink-text/45">
-                      Allocated on {selected.assigned_at ? new Date(selected.assigned_at).toLocaleDateString("en-IN") : "—"}
+                      Start date: {selected.assigned_at ? new Date(selected.assigned_at).toLocaleDateString("en-IN") : "—"}
                     </p>
                     <p className="mt-1 text-xs text-ink-text/45">
-                      Validity:{" "}
-                      {isCustomValidity(selected)
-                        ? formatValidityLabel(null, selected.valid_till)
-                        : formatValidityLabel(selected.duration_months, selected.valid_till)}
+                      End date: {selected.valid_till ? new Date(selected.valid_till).toLocaleDateString("en-IN") : "—"}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-text/45">
+                      Duration: {isCustomValidity(selected) ? formatValidityLabel(null, selected.valid_till) : formatValidityLabel(selected.duration_months, selected.valid_till)}
                     </p>
                     <p className="mt-1 text-xs text-ink-text/45">
                       Price: ₹{Number(selected.price ?? 0).toLocaleString("en-IN")}
@@ -374,31 +376,41 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Assigned date</label>
+                    <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Start date</label>
                     <input
                       type="date"
-                      value={assignedAt}
+                      value={startDate}
                       onChange={(event) => {
-                        const nextAssignedAt = event.target.value;
-                        setAssignedAt(nextAssignedAt);
-                        if (durationMonths === "custom" && customValidTill < nextAssignedAt) {
-                          setCustomValidTill(nextAssignedAt);
+                        const nextStartDate = event.target.value;
+                        setStartDate(nextStartDate);
+                        if (durationMonths === "custom") {
+                          if (endDate < nextStartDate) {
+                            setEndDate(nextStartDate);
+                          }
+                          return;
                         }
+
+                        setEndDate(computeValidTill(nextStartDate, durationMonths));
                       }}
                       className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Validity</label>
+                    <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Duration</label>
                     <select
                       value={durationMonths}
                       onChange={(event) => {
                         const value = event.target.value;
                         setDurationMonths(value === "custom" ? "custom" : (Number(value) as 1 | 3));
-                        if (value === "custom" && !customValidTill) {
-                          setCustomValidTill(assignedAt);
+                        if (value === "custom") {
+                          if (endDate < startDate) {
+                            setEndDate(startDate);
+                          }
+                          return;
                         }
+
+                        setEndDate(computeValidTill(startDate, Number(value) as 1 | 3));
                       }}
                       className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
                     >
@@ -408,18 +420,17 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                     </select>
                   </div>
 
-                  {durationMonths === "custom" && (
-                    <div>
-                      <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Valid till date</label>
-                      <input
-                        type="date"
-                        min={assignedAt}
-                        value={customValidTill}
-                        onChange={(event) => setCustomValidTill(event.target.value)}
-                        className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                      />
-                    </div>
-                  )}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">End date</label>
+                    <input
+                      type="date"
+                      min={startDate}
+                      value={endDate}
+                      readOnly={durationMonths !== "custom"}
+                      onChange={(event) => setEndDate(event.target.value)}
+                      className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30 read-only:cursor-not-allowed read-only:bg-white/50"
+                    />
+                  </div>
 
                   <div>
                     <label className="mb-1.5 block text-xs font-mono uppercase tracking-wider text-ink-text/50">Price (₹)</label>

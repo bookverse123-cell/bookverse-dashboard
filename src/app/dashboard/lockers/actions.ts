@@ -8,7 +8,7 @@ const DEMO_ERROR = "Connect Supabase first (see README) — demo data is read-on
 type LockerPaymentMethod = "cash" | "upi" | "cash_upi";
 type LockerDuration = 1 | 3;
 
-function computeValidTill(startDate: string, durationMonths: LockerDuration) {
+function computeEndDate(startDate: string, durationMonths: LockerDuration) {
   const [year, month, day] = startDate.split("-").map(Number);
   const targetMonth = month - 1 + durationMonths;
   const lastDayOfTarget = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
@@ -16,44 +16,44 @@ function computeValidTill(startDate: string, durationMonths: LockerDuration) {
   return new Date(Date.UTC(year, targetMonth, clampedDay)).toISOString().slice(0, 10);
 }
 
-function resolveLockerValidity(input: {
-  assignedAt: string;
+function resolveLockerPeriod(input: {
+  startDate: string;
   durationMonths: LockerDuration | null;
-  validTill?: string;
+  endDate?: string;
 }) {
   if (input.durationMonths === 1 || input.durationMonths === 3) {
-    const computedValidTill = computeValidTill(input.assignedAt, input.durationMonths);
-    const customValidTill = input.validTill?.trim();
+    const computedEndDate = computeEndDate(input.startDate, input.durationMonths);
+    const customEndDate = input.endDate?.trim();
 
-    if (customValidTill) {
-      if (customValidTill < input.assignedAt) {
-        return { error: "Custom valid till date must be on or after the assigned date" };
+    if (customEndDate) {
+      if (customEndDate < input.startDate) {
+        return { error: "End date must be on or after the start date" };
       }
-      if (customValidTill !== computedValidTill) {
+      if (customEndDate !== computedEndDate) {
         return {
-          durationMonths: input.durationMonths,
-          validTill: customValidTill,
+          durationMonths: null,
+          endDate: customEndDate,
         };
       }
     }
 
     return {
       durationMonths: input.durationMonths,
-      validTill: computedValidTill,
+      endDate: computedEndDate,
     };
   }
 
-  const validTill = input.validTill?.trim();
-  if (!validTill) {
-    return { error: "Select a custom valid till date" };
+  const endDate = input.endDate?.trim();
+  if (!endDate) {
+    return { error: "Select an end date" };
   }
-  if (validTill < input.assignedAt) {
-    return { error: "Custom valid till date must be on or after the assigned date" };
+  if (endDate < input.startDate) {
+    return { error: "End date must be on or after the start date" };
   }
 
   return {
-    durationMonths: 1 as const,
-    validTill,
+    durationMonths: null,
+    endDate,
   };
 }
 
@@ -117,9 +117,9 @@ function revalidateAll() {
 export async function allocateLocker(input: {
   lockerId: string;
   memberId: string;
-  assignedAt: string;
+  startDate: string;
   durationMonths: LockerDuration | null;
-  validTill?: string;
+  endDate?: string;
   price: number;
   paymentMethod: LockerPaymentMethod;
   cashAmount?: number;
@@ -128,10 +128,10 @@ export async function allocateLocker(input: {
 }) {
   if (!isSupabaseConfigured()) return { error: DEMO_ERROR };
 
-  const validity = resolveLockerValidity({
-    assignedAt: input.assignedAt,
+  const validity = resolveLockerPeriod({
+    startDate: input.startDate,
     durationMonths: input.durationMonths,
-    validTill: input.validTill,
+    endDate: input.endDate,
   });
   if ("error" in validity) return { error: validity.error };
 
@@ -167,9 +167,9 @@ export async function allocateLocker(input: {
   const { error } = await supabase.from("locker_allocations").insert({
     locker_id: input.lockerId,
     member_id: input.memberId,
-    assigned_at: input.assignedAt,
+    assigned_at: input.startDate,
     duration_months: validity.durationMonths,
-    valid_till: validity.validTill,
+    valid_till: validity.endDate,
     price: payment.price,
     payment_method: payment.payment_method,
     cash_amount: payment.cash_amount,
@@ -187,9 +187,9 @@ export async function allocateLocker(input: {
 export async function updateLockerAllocation(input: {
   allocationId: string;
   memberId: string;
-  assignedAt: string;
+  startDate: string;
   durationMonths: LockerDuration | null;
-  validTill?: string;
+  endDate?: string;
   price: number;
   paymentMethod: LockerPaymentMethod;
   cashAmount?: number;
@@ -198,10 +198,10 @@ export async function updateLockerAllocation(input: {
 }) {
   if (!isSupabaseConfigured()) return { error: DEMO_ERROR };
 
-  const validity = resolveLockerValidity({
-    assignedAt: input.assignedAt,
+  const validity = resolveLockerPeriod({
+    startDate: input.startDate,
     durationMonths: input.durationMonths,
-    validTill: input.validTill,
+    endDate: input.endDate,
   });
   if ("error" in validity) return { error: validity.error };
 
@@ -221,9 +221,9 @@ export async function updateLockerAllocation(input: {
     .from("locker_allocations")
     .update({
       member_id: input.memberId,
-      assigned_at: input.assignedAt,
+      assigned_at: input.startDate,
       duration_months: validity.durationMonths,
-      valid_till: validity.validTill,
+      valid_till: validity.endDate,
       price: payment.price,
       payment_method: payment.payment_method,
       cash_amount: payment.cash_amount,

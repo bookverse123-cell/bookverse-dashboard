@@ -38,7 +38,7 @@ export default async function LockersPage() {
     <>
       <Topbar title="Lockers" subtitle="Allocate 27 lockers to active members" />
       <div className="space-y-6 px-6 py-6 lg:px-10">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <KPICard icon={<LockKeyhole size={18} />} label="Total lockers" value={`${lockers.length}`} accent="ink" />
           <KPICard icon={<Unlock size={18} />} label="Available lockers" value={`${available}`} accent="sage" delay={0.05} />
           <KPICard icon={<Users size={18} />} label="Allocated lockers" value={`${allocated}`} accent="terracotta" delay={0.1} />

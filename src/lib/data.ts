@@ -111,6 +111,65 @@ function billingPeriod(dateStr: string): { key: string; label: string } {
   return { key, label };
 }
 
+function addBillingMonths(monthKey: string, monthsToAdd: number): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const next = new Date(year, month - 1 + monthsToAdd, 1);
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function inferLockerMonths(startDate: string, endDate: string | null) {
+  if (!endDate) return 1;
+
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  const diffDays = Math.max(0, Math.round((end.getTime() - start.getTime()) / 86400000));
+  return Math.max(1, Math.round(diffDays / 30));
+}
+
+function splitLockerRevenue(row: {
+  assigned_at: string;
+  valid_till: string | null;
+  duration_months: number | null;
+  price: number | null;
+  payment_method: string | null;
+  cash_amount: number | null;
+  upi_amount: number | null;
+}) {
+  const months = row.duration_months === 1 || row.duration_months === 3 ? row.duration_months : inferLockerMonths(row.assigned_at, row.valid_till);
+  const total = resolveLockerAmount(row);
+  const cashTotal = Number(row.cash_amount ?? 0);
+  const upiTotal = Number(row.upi_amount ?? 0);
+
+  const monthlyAmount = Number((total / months).toFixed(2));
+  const monthlyCash = Number((cashTotal / months).toFixed(2));
+  const monthlyUpi = Number((upiTotal / months).toFixed(2));
+
+  let allocatedAmount = 0;
+  let allocatedCash = 0;
+  let allocatedUpi = 0;
+
+  return Array.from({ length: months }, (_, index) => {
+    const monthKey = addBillingMonths(billingPeriod(row.assigned_at).key, index);
+    const isLast = index === months - 1;
+
+    const amount = isLast ? Number((total - allocatedAmount).toFixed(2)) : monthlyAmount;
+    const cashAmount = isLast ? Number((cashTotal - allocatedCash).toFixed(2)) : monthlyCash;
+    const upiAmount = isLast ? Number((upiTotal - allocatedUpi).toFixed(2)) : monthlyUpi;
+
+    allocatedAmount += amount;
+    allocatedCash += cashAmount;
+    allocatedUpi += upiAmount;
+
+    return {
+      monthKey,
+      amount,
+      paymentMethod: row.payment_method,
+      cashAmount,
+      upiAmount,
+    };
+  });
+}
+
 function resolveLockerAmount(row: {
   price: number | null;
   payment_method: string | null;
@@ -183,7 +242,7 @@ export async function getFinanceMonthly() {
     supabase.from("cafeteria_expenses").select("expense_date, amount"),
     supabase.from("investments").select("investment_date, amount"),
     supabase.from("daily_passes").select("date, amount"),
-    supabase.from("locker_allocations").select("assigned_at, price, payment_method, cash_amount, upi_amount"),
+    supabase.from("locker_allocations").select("assigned_at, valid_till, duration_months, price, payment_method, cash_amount, upi_amount"),
   ]);
 
   if (!membershipPayments) return { data: [] };
@@ -232,7 +291,9 @@ export async function getFinanceMonthly() {
     getEntry(p.date).membershipRevenue += Number(p.amount);
   }
   for (const l of lockerRevenueRows ?? []) {
-    getEntry(l.assigned_at).lockerRevenue += resolveLockerAmount(l);
+    for (const spread of splitLockerRevenue(l)) {
+      getEntry(spread.monthKey).lockerRevenue += spread.amount;
+    }
   }
 
   const sortedKeys = Array.from(map.keys()).sort();
@@ -554,17 +615,13 @@ export async function getFinanceBreakoutMonthly(): Promise<{ data: FinanceBreako
 
   const lockerRows = await supabase
     .from("locker_allocations")
-    .select("assigned_at, price, payment_method, cash_amount, upi_amount")
+    .select("assigned_at, valid_till, duration_months, price, payment_method, cash_amount, upi_amount")
     .order("assigned_at", { ascending: false });
 
   for (const row of lockerRows.data ?? []) {
-    addSplit(
-      resolveMonthRow(map, row.assigned_at)[2],
-      row.payment_method,
-      resolveLockerAmount(row),
-      row.cash_amount,
-      row.upi_amount
-    );
+    for (const spread of splitLockerRevenue(row)) {
+      addSplit(resolveMonthRow(map, spread.monthKey)[2], spread.paymentMethod, spread.amount, spread.cashAmount, spread.upiAmount);
+    }
   }
 
   return {
@@ -581,7 +638,7 @@ export async function getLockerAllocationFinanceRows() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("locker_allocations")
-    .select("id, assigned_at, price, payment_method, cash_amount, upi_amount, lockers(locker_code), members(full_name)")
+    .select("id, assigned_at, valid_till, price, payment_method, cash_amount, upi_amount, lockers(locker_code), members(full_name)")
     .order("assigned_at", { ascending: false })
     .limit(300);
 
@@ -594,6 +651,8 @@ export async function getLockerAllocationFinanceRows() {
     rows.push({
       id: row.id,
       date: row.assigned_at,
+      startDate: row.assigned_at,
+      endDate: row.valid_till ?? null,
       amount: resolveLockerAmount(row),
       payment_method:
         row.payment_method === "cash" || row.payment_method === "upi" || row.payment_method === "cash_upi"

@@ -11,13 +11,13 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
   });
 
   return (
-    <header className="flex items-center justify-between border-b border-ink-line/10 px-6 py-5 lg:px-10">
-      <div>
+    <header className="flex flex-col gap-4 border-b border-ink-line/10 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10">
+      <div className="min-w-0">
         <motion.h1
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
-          className="font-display text-2xl text-ink-text"
+          className="font-display text-xl text-ink-text sm:text-2xl"
         >
           {title}
         </motion.h1>
@@ -26,7 +26,7 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
         )}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-4">
         <span className="hidden font-mono text-xs uppercase tracking-wider text-ink-text/40 sm:block">
           {today}
         </span>

@@ -134,6 +134,8 @@ export type MembershipPaymentRow = {
 export type LockerAllocationFinanceRow = {
   id: string;
   date: string;
+  startDate: string;
+  endDate: string | null;
   amount: number;
   payment_method?: "cash" | "upi" | "cash_upi";
   cash_amount?: number | null;

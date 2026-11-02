@@ -6,6 +6,21 @@ import { RevenueChart } from "@/components/finance/RevenueChart";
 import { RenewalsList } from "@/components/dashboard/RenewalsList";
 import { getKPIs, getFinanceMonthly, getExpiringMemberships, getExpenditures } from "@/lib/data";
 
+function dateToBillingKey(dateStr: string): string {
+  const parts = dateStr.slice(0, 10).split("-");
+  let year = Number(parts[0]);
+  let month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (day < 15) {
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
 export default async function DashboardOverviewPage() {
   const [kpis, finance, renewals, expenditures] = await Promise.all([
     getKPIs(),
@@ -14,7 +29,11 @@ export default async function DashboardOverviewPage() {
     getExpenditures(),
   ]);
 
-  const latestMonth = finance.data[finance.data.length - 1];
+  const todayKey = dateToBillingKey(new Date().toISOString().slice(0, 10));
+  const latestMonth =
+    finance.data.find((row) => row.monthKey === todayKey) ??
+    [...finance.data].reverse().find((row) => row.monthKey <= todayKey) ??
+    finance.data[finance.data.length - 1];
   const monthlyRevenue = latestMonth
     ? latestMonth.membershipRevenue + latestMonth.cafeteriaRevenue + (latestMonth.lockerRevenue ?? 0)
     : 0;
