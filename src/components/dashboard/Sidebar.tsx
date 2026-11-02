@@ -36,7 +36,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-56 flex-col justify-between overflow-y-auto bg-ink px-4 py-6 text-parchment md:flex lg:w-64 lg:px-5">
+    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-56 flex-col justify-between overflow-y-auto bg-ink px-4 py-6 text-parchment md:flex lg:w-64 lg:px-5">
       <div>
         <div className="flex items-center gap-3 px-2 mb-10">
           <img
