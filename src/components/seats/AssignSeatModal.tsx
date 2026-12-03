@@ -6,6 +6,7 @@ import { X, Loader2, ChevronLeft, Lock } from "lucide-react";
 import type { SeatStatus, LockerStatus } from "@/lib/types";
 import { assignSeat } from "@/app/dashboard/seats/actions";
 import { allocateLocker } from "@/app/dashboard/lockers/actions";
+import { addNookAccess } from "@/app/dashboard/members/actions";
 import { BATCH_OPTIONS, type BatchOption } from "@/lib/batches";
 import { DatePopover } from "@/components/ui/DatePopover";
 
@@ -64,6 +65,14 @@ export function AssignSeatModal({
   const [upiAmount, setUpiAmount] = useState(0);
   const [remarks, setRemarks] = useState("");
 
+  // Step 2: nook add-on
+  const [wantsNook, setWantsNook] = useState<boolean | null>(null);
+  const [nookPrice, setNookPrice] = useState(0);
+  const [nookPaymentMethod, setNookPaymentMethod] = useState<LockerPaymentMethod>("cash");
+  const [nookCashAmount, setNookCashAmount] = useState(0);
+  const [nookUpiAmount, setNookUpiAmount] = useState(0);
+  const [nookNotes, setNookNotes] = useState("");
+
   // Step 2: locker
   const [wantsLocker, setWantsLocker] = useState<boolean | null>(null);
   const [lockerId, setLockerId] = useState(availableLockers[0]?.locker_id ?? "");
@@ -98,6 +107,12 @@ export function AssignSeatModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
+    if (wantsNook === null) { setError("Choose Nook option"); return; }
+    if (wantsNook && nookPaymentMethod === "cash_upi") {
+      if (nookCashAmount <= 0 || nookUpiAmount <= 0) { setError("Enter both Nook cash and UPI amounts"); return; }
+      if (nookCashAmount + nookUpiAmount !== nookPrice) { setError("Nook cash + UPI must match Nook price"); return; }
+    }
 
     if (wantsLocker) {
       if (!lockerId) { setError("Select a locker"); return; }
@@ -136,6 +151,23 @@ export function AssignSeatModal({
 
     if (res?.error) { setError(res.error); return; }
     if (!res?.memberId) { onAssigned(); return; }
+
+    if (wantsNook && res.memberId && res.membershipId) {
+      setLoading(true);
+      const nookRes = await addNookAccess({
+        membershipId: res.membershipId,
+        memberId: res.memberId,
+        startDate: startDate,
+        endDate: res.membershipEndDate!,
+        price: nookPrice,
+        paymentMethod: nookPaymentMethod,
+        cashAmount: nookPaymentMethod === "cash_upi" ? nookCashAmount : undefined,
+        upiAmount: nookPaymentMethod === "cash_upi" ? nookUpiAmount : undefined,
+        notes: nookNotes || undefined,
+      });
+      setLoading(false);
+      if (nookRes?.error) { setError(`Member assigned, but Nook access failed: ${nookRes.error}`); return; }
+    }
 
     if (wantsLocker && res.memberId) {
       setLoading(true);
@@ -295,6 +327,57 @@ export function AssignSeatModal({
               <ChevronLeft size={15} /> Back to member details
             </button>
 
+            {/* Nook add-on */}
+            <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
+              <label className={labelCls}>Add Nook access?</label>
+              <p className="text-xs text-ink-text/50">Member can sit in both Reading Hall &amp; Nook for the same period.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {([{ value: true, label: "Yes, add Nook" }, { value: false, label: "No, skip" }] as const).map((opt) => (
+                  <button key={String(opt.value)} type="button" onClick={() => setWantsNook(opt.value)}
+                    className={`rounded-lg border px-3 py-2 text-sm transition ${wantsNook === opt.value ? opt.value ? "border-brass bg-brass/10 text-brass-soft" : "border-sage/40 bg-sage/10 text-sage" : "border-parchment-line bg-white/70 text-ink-text/70 hover:bg-ink-text/5"}`}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {wantsNook && (
+              <div className="space-y-3 rounded-lg border border-brass/20 bg-brass/5 p-3">
+                <p className="text-xs font-mono uppercase tracking-wider text-brass-soft">Nook add-on payment</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Nook price (₹)</label>
+                    <input type="text" inputMode="numeric" value={nookPrice === 0 ? "" : String(nookPrice)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setNookPrice(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Payment method</label>
+                    <select value={nookPaymentMethod} onChange={(e) => setNookPaymentMethod(e.target.value as LockerPaymentMethod)} className={inputCls}>
+                      <option value="cash">Cash</option>
+                      <option value="upi">UPI</option>
+                      <option value="cash_upi">Cash + UPI</option>
+                    </select>
+                  </div>
+                </div>
+                {nookPaymentMethod === "cash_upi" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelCls}>Cash (₹)</label>
+                      <input type="text" inputMode="numeric" value={nookCashAmount === 0 ? "" : String(nookCashAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setNookCashAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>UPI (₹)</label>
+                      <input type="text" inputMode="numeric" value={nookUpiAmount === 0 ? "" : String(nookUpiAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setNookUpiAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <label className={labelCls}>Notes (optional)</label>
+                  <input type="text" value={nookNotes} onChange={(e) => setNookNotes(e.target.value)} placeholder="Any notes…" className={inputCls} />
+                </div>
+              </div>
+            )}
+
+            {/* Locker */}
             <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
               <label className={labelCls}>Does this member want a locker?</label>
               <div className="grid grid-cols-2 gap-2">
@@ -388,12 +471,12 @@ export function AssignSeatModal({
 
             <motion.button
               type="submit"
-              disabled={loading || wantsLocker === null}
+              disabled={loading || wantsNook === null || wantsLocker === null}
               whileTap={{ scale: 0.98 }}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink-text px-4 py-3 text-sm font-medium text-parchment transition hover:bg-ink disabled:opacity-50"
             >
               {loading && <Loader2 size={16} className="animate-spin" />}
-              {loading ? "Saving…" : wantsLocker ? "Assign seat & allocate locker" : "Confirm assignment"}
+              {loading ? "Saving…" : [wantsNook && "Nook", wantsLocker && "locker"].filter(Boolean).length > 0 ? `Assign seat + ${[wantsNook && "Nook", wantsLocker && "locker"].filter(Boolean).join(" + ")}` : "Confirm assignment"}
             </motion.button>
           </form>
         )}

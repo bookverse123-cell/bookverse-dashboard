@@ -241,7 +241,7 @@ export async function addUnassignedMembership(input: AddUnassignedMembershipInpu
   revalidatePath("/dashboard/finance");
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/seats");
-  return { success: true, memberId };
+  return { success: true, memberId, membershipId: membership.id, membershipEndDate: endDate };
 }
 
 export async function addDailyPass(input: DailyPassInput) {
@@ -793,6 +793,52 @@ export async function deleteMemberProfile(input: { memberId: string }) {
   revalidatePath("/dashboard/seats");
   revalidatePath("/dashboard/finance");
   revalidatePath("/dashboard/lockers");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+const DEMO_ERROR_NOOK = "Demo mode: Nook access cannot be saved without a Supabase backend.";
+
+export async function addNookAccess(input: {
+  membershipId: string;
+  memberId: string;
+  startDate: string;
+  endDate: string;
+  price: number;
+  paymentMethod: "cash" | "upi" | "cash_upi";
+  cashAmount?: number;
+  upiAmount?: number;
+  notes?: string;
+}) {
+  if (!isSupabaseConfigured()) return { error: DEMO_ERROR_NOOK };
+
+  if (input.paymentMethod === "cash_upi") {
+    if (!input.cashAmount || !input.upiAmount) return { error: "Enter both cash and UPI amounts" };
+    if (input.cashAmount + input.upiAmount !== input.price) return { error: "Cash + UPI must match price" };
+  }
+
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("nook_access").insert({
+    membership_id: input.membershipId,
+    member_id: input.memberId,
+    start_date: input.startDate,
+    end_date: input.endDate,
+    price: input.price,
+    payment_method: input.paymentMethod,
+    cash_amount: input.cashAmount ?? null,
+    upi_amount: input.upiAmount ?? null,
+    notes: input.notes ?? null,
+  });
+
+  if (error) {
+    if (error.code === "23505") return { error: "This membership already has Nook access" };
+    return { error: error.message };
+  }
+
+  revalidatePath("/dashboard/members");
+  revalidatePath(`/dashboard/members/${input.memberId}`);
+  revalidatePath("/dashboard/finance");
   revalidatePath("/dashboard");
   return { success: true };
 }

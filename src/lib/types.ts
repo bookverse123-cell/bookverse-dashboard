@@ -59,6 +59,17 @@ export type MembershipEventEntry = {
   note: string | null;
 };
 
+export type NookAccessEntry = {
+  id: string;
+  start_date: string;
+  end_date: string;
+  price: number;
+  payment_method: "cash" | "upi" | "cash_upi";
+  cash_amount: number | null;
+  upi_amount: number | null;
+  notes: string | null;
+};
+
 export type MemberHistoryEntry = {
   membership_id: string;
   start_date: string;
@@ -73,6 +84,7 @@ export type MemberHistoryEntry = {
   unassigned_location: "reading_commons" | "nook" | null;
   payments: PaymentEntry[];
   events: MembershipEventEntry[];
+  nook_access: NookAccessEntry | null;
 };
 
 export type MemberDetail = {

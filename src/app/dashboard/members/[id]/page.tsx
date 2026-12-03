@@ -8,6 +8,7 @@ import { MemberBatchEditor } from "@/components/members/MemberBatchEditor";
 import { MemberDetailActions } from "@/components/members/MemberDetailActions";
 import { MemberConversionAction } from "@/components/members/MemberConversionAction";
 import { MemberBatchShiftAction } from "@/components/members/MemberBatchShiftAction";
+import { AddNookAccessAction } from "@/components/members/AddNookAccessAction";
 import { MemberPauseAction } from "@/components/members/MemberPauseAction";
 import { getSeatStatuses } from "@/lib/data";
 
@@ -151,6 +152,16 @@ export default async function MemberDetailPage({
                 batch: latestMembership.batch,
                 seat_code: latestMembership.seat_code,
                 status: latestMembership.status,
+              }}
+            />
+            <AddNookAccessAction
+              membership={{
+                membership_id: latestMembership.membership_id,
+                member_id: detail.member_id,
+                status: latestMembership.status,
+                start_date: latestMembership.start_date,
+                end_date: latestMembership.end_date,
+                nook_access: latestMembership.nook_access,
               }}
             />
           </div>

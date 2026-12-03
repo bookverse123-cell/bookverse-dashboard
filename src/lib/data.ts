@@ -624,6 +624,14 @@ export async function getFinanceBreakoutMonthly(): Promise<{ data: FinanceBreako
     }
   }
 
+  const nookRows = await supabase
+    .from("nook_access")
+    .select("start_date, price, payment_method, cash_amount, upi_amount");
+
+  for (const row of nookRows.data ?? []) {
+    addSplit(resolveMonthRow(map, row.start_date)[1], row.payment_method, Number(row.price), row.cash_amount, row.upi_amount);
+  }
+
   return {
     data: Array.from(map.keys())
       .sort()
@@ -774,6 +782,7 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
           unassigned_location: "reading_commons",
           payments: [{ id: "demo-p1", amount: 2200, payment_date: "2026-04-15", method: "cash", cash_amount: null, upi_amount: null }],
           events: [],
+          nook_access: null,
         },
         {
           membership_id: "demo-2",
@@ -789,6 +798,7 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
           unassigned_location: "reading_commons",
           payments: [{ id: "demo-p2", amount: 4200, payment_date: "2026-05-15", method: "upi", cash_amount: null, upi_amount: null }],
           events: [],
+          nook_access: null,
         },
         {
           membership_id: "demo-3",
@@ -804,6 +814,7 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
           unassigned_location: "reading_commons",
           payments: [{ id: "demo-p3", amount: 2300, payment_date: "2026-07-15", method: "cash", cash_amount: null, upi_amount: null }],
           events: [],
+          nook_access: null,
         },
       ],
     };
@@ -819,7 +830,7 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
       .single(),
     supabase
       .from("memberships")
-      .select("id, start_date, end_date, status, paused_at, amount_paid, batch, remarks, unassigned_location, seats(seat_code), payments(id, amount, payment_date, method, cash_amount, upi_amount), membership_events(id, event_type, event_date, note)")
+      .select("id, start_date, end_date, status, paused_at, amount_paid, batch, remarks, unassigned_location, seats(seat_code), payments(id, amount, payment_date, method, cash_amount, upi_amount), membership_events(id, event_type, event_date, note), nook_access(id, start_date, end_date, price, payment_method, cash_amount, upi_amount, notes)")
       .eq("member_id", memberId)
       .order("start_date", { ascending: true }),
   ]);
@@ -839,6 +850,7 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
     unassigned_location: "reading_commons" | "nook" | null;
     payments: { id: string; amount: number; payment_date: string; method: string; cash_amount: number | null; upi_amount: number | null }[];
     membership_events: { id: string; event_type: "paused" | "resumed"; event_date: string; note: string | null }[];
+    nook_access: { id: string; start_date: string; end_date: string; price: number; payment_method: "cash" | "upi" | "cash_upi"; cash_amount: number | null; upi_amount: number | null; notes: string | null }[] | null;
   }) => {
     const seat = Array.isArray(m.seats) ? m.seats[0] : m.seats;
     const start = new Date(m.start_date);
@@ -868,6 +880,11 @@ export async function getMemberDetail(memberId: string): Promise<import("./types
       events: (m.membership_events ?? [])
         .sort((a, b) => a.event_date.localeCompare(b.event_date))
         .map((e) => ({ id: e.id, event_type: e.event_type, event_date: e.event_date, note: e.note })),
+      nook_access: (() => {
+        const na = Array.isArray(m.nook_access) ? m.nook_access[0] : m.nook_access;
+        if (!na) return null;
+        return { id: na.id, start_date: na.start_date, end_date: na.end_date, price: Number(na.price), payment_method: na.payment_method, cash_amount: na.cash_amount === null ? null : Number(na.cash_amount), upi_amount: na.upi_amount === null ? null : Number(na.upi_amount), notes: na.notes };
+      })(),
     };
   });
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PencilLine, PauseCircle, PlayCircle, ArrowRightLeft } from "lucide-react";
+import { PencilLine, PauseCircle, PlayCircle, ArrowRightLeft, MapPin } from "lucide-react";
 import type { MemberHistoryEntry } from "@/lib/types";
 import { MembershipRecordEditModal } from "@/components/members/MembershipRecordEditModal";
 
@@ -131,6 +131,14 @@ export function MemberTimeline({
                   <span className="text-ink-text/40">· {primaryPaymentSplit}</span>
                 )}
               </div>
+
+              {m.nook_access && (
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-terracotta/30 bg-terracotta/10 px-2.5 py-1 text-xs text-terracotta">
+                  <MapPin size={11} />
+                  Nook access · ₹{m.nook_access.price.toLocaleString("en-IN")}
+                  <span className="text-terracotta/60">· {methodLabel(m.nook_access.payment_method)}</span>
+                </div>
+              )}
 
               {m.remarks && (
                 <p className="mt-2 text-xs italic text-ink-text/50">{m.remarks}</p>
