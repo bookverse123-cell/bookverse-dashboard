@@ -25,6 +25,14 @@ function computeValidTill(startDate: string, durationMonths: 1 | 3) {
   return new Date(Date.UTC(year, targetMonth, clampedDay)).toISOString().slice(0, 10);
 }
 
+function daysUntilExpiry(validTill: string | null): number | null {
+  if (!validTill) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expiry = new Date(`${validTill}T00:00:00`);
+  return Math.round((expiry.getTime() - today.getTime()) / 86400000);
+}
+
 function isCustomValidity(locker: LockerStatus) {
   if (!locker.assigned_at || !locker.valid_till) return false;
   if (locker.duration_months !== 1 && locker.duration_months !== 3) return true;
@@ -186,14 +194,16 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
             <p className="text-sm text-ink-text/50">Click any locker to allocate or release</p>
           </div>
           <div className="text-right text-sm">
-            <p className="text-sage">Available: {availableCount}</p>
-            <p className="text-terracotta">Allocated: {occupiedCount}</p>
+            <p className="text-brass">Available: {availableCount}</p>
+            <p className="text-sage">Allocated: {occupiedCount}</p>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-9">
           {lockers.map((locker) => {
             const isAllocated = locker.allocation_status === "active";
+            const days = isAllocated ? daysUntilExpiry(locker.valid_till) : null;
+            const isExpiringSoon = days !== null && days <= 3;
             return (
               <button
                 key={locker.locker_id}
@@ -229,13 +239,19 @@ export function LockersBoard({ lockers, members }: { lockers: LockerStatus[]; me
                 }}
                 className={`rounded-xl border px-3 py-3 text-left transition ${
                   isAllocated
-                    ? "border-terracotta/30 bg-terracotta/10 hover:bg-terracotta/15"
-                    : "border-sage/25 bg-sage/10 hover:bg-sage/15"
+                    ? isExpiringSoon
+                      ? "locker-expiring border-terracotta"
+                      : "border-sage/30 bg-sage/10 hover:bg-sage/15"
+                    : "border-brass/35 bg-brass/10 hover:bg-brass/15"
                 }`}
               >
                 <p className="font-mono text-xs uppercase tracking-wider text-ink-text/50">{locker.locker_code}</p>
-                <p className={`mt-1 text-sm font-medium ${isAllocated ? "text-terracotta" : "text-sage"}`}>
-                  {isAllocated ? "Allocated" : "Available"}
+                <p className={`mt-1 text-sm font-medium ${isAllocated ? (isExpiringSoon ? "text-terracotta" : "text-sage") : "text-brass"}`}>
+                  {isAllocated
+                    ? isExpiringSoon
+                      ? days === 0 ? "Expires today" : days < 0 ? "Expired" : `Expires in ${days}d`
+                      : "Allocated"
+                    : "Available"}
                 </p>
                 <p className="mt-1 truncate text-xs text-ink-text/55">{locker.full_name ?? "No member"}</p>
               </button>

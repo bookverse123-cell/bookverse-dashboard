@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, AlertTriangle } from "lucide-react";
 import { renewMembership } from "@/app/dashboard/seats/actions";
 import { BATCH_OPTIONS, type BatchOption } from "@/lib/batches";
 import { DatePopover } from "@/components/ui/DatePopover";
+import type { SeatStatus } from "@/lib/types";
 
 const DURATION_OPTIONS = [
   { value: 1, label: "1 Month" },
@@ -30,10 +31,12 @@ type PaymentMethod = "cash" | "upi" | "card" | "bank_transfer" | "other" | "upi_
 
 export function RenewMembershipModal({
   membership,
+  availableSeats,
   onClose,
   onRenewed,
 }: {
   membership: { membership_id: string; full_name: string; end_date: string; batch: BatchOption | null };
+  availableSeats: SeatStatus[];
   onClose: () => void;
   onRenewed: () => void;
 }) {
@@ -51,6 +54,9 @@ export function RenewMembershipModal({
   const [remarks, setRemarks] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [seatConflict, setSeatConflict] = useState(false);
+  const [conflictOldSeatCode, setConflictOldSeatCode] = useState("");
+  const [selectedNewSeatId, setSelectedNewSeatId] = useState(availableSeats[0]?.seat_id ?? "");
 
   const endDateFormatted = new Date(membership.end_date).toLocaleDateString(
     "en-IN",
@@ -93,9 +99,16 @@ export function RenewMembershipModal({
         cashAmount: paymentMethod === "upi_cash" ? cashAmount : undefined,
         upiAmount: paymentMethod === "upi_cash" ? upiAmount : undefined,
         remarks: remarks || undefined,
+        newSeatId: seatConflict ? selectedNewSeatId : undefined,
       });
     } finally {
       setLoading(false);
+    }
+
+    if (res && "seatConflict" in res && res.seatConflict) {
+      setSeatConflict(true);
+      setConflictOldSeatCode(res.oldSeatCode ?? "");
+      return;
     }
 
     if (res?.error) {
@@ -120,7 +133,7 @@ export function RenewMembershipModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed left-1/2 top-1/2 z-[70] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-parchment p-6 shadow-2xl sm:p-8"
+        className="fixed left-1/2 top-1/2 z-[70] w-[92%] max-w-lg -translate-x-1/2 -translate-y-1/2 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl bg-parchment p-6 shadow-2xl sm:p-8"
       >
         <div className="flex items-start justify-between">
           <div>
@@ -344,6 +357,31 @@ export function RenewMembershipModal({
             />
           </div>
 
+          {seatConflict && (
+            <div className="rounded-lg border border-terracotta/30 bg-terracotta/10 p-3 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-terracotta">
+                <AlertTriangle size={15} />
+                Seat {conflictOldSeatCode} is already occupied
+              </div>
+              <p className="text-xs text-ink-text/60">Pick an available seat to continue renewal:</p>
+              {availableSeats.length === 0 ? (
+                <p className="text-xs text-terracotta">No seats available right now.</p>
+              ) : (
+                <select
+                  value={selectedNewSeatId}
+                  onChange={(e) => setSelectedNewSeatId(e.target.value)}
+                  className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
+                >
+                  {availableSeats.map((seat) => (
+                    <option key={seat.seat_id} value={seat.seat_id}>
+                      {seat.seat_code} · {seat.zone}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
           {error && (
             <p className="rounded-lg border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-sm text-terracotta">
               {error}
@@ -352,12 +390,12 @@ export function RenewMembershipModal({
 
           <motion.button
             type="submit"
-            disabled={loading}
+            disabled={loading || (seatConflict && availableSeats.length === 0)}
             whileTap={{ scale: 0.98 }}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink-text px-4 py-3 text-sm font-medium text-parchment transition hover:bg-ink disabled:opacity-50"
           >
             {loading && <Loader2 size={16} className="animate-spin" />}
-            {loading ? "Renewing…" : "Confirm renewal"}
+            {loading ? "Renewing…" : seatConflict ? "Confirm with new seat" : "Confirm renewal"}
           </motion.button>
         </form>
       </motion.div>

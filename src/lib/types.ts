@@ -54,7 +54,7 @@ export type PaymentEntry = {
 
 export type MembershipEventEntry = {
   id: string;
-  event_type: "paused" | "resumed";
+  event_type: "paused" | "resumed" | "batch_changed";
   event_date: string;
   note: string | null;
 };

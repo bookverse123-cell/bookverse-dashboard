@@ -579,6 +579,51 @@ export async function updateMembershipRecord(input: {
   return { success: true };
 }
 
+export async function shiftToUnassignedBatch(input: {
+  membershipId: string;
+  memberId: string;
+  newBatch: "Morning Batch" | "Evening Batch";
+  unassignedLocation: "reading_commons" | "nook";
+}) {
+  if (!isSupabaseConfigured()) return { error: DEMO_ERROR };
+  if (!isBatchOption(input.newBatch)) return { error: "Invalid batch" };
+
+  const supabase = await createClient();
+
+  const { data: current, error: fetchError } = await supabase
+    .from("memberships")
+    .select("id, member_id, seat_id, batch, status")
+    .eq("id", input.membershipId)
+    .maybeSingle();
+
+  if (fetchError || !current) return { error: "Membership not found" };
+  if (current.member_id !== input.memberId) return { error: "Membership does not belong to this member" };
+  if (current.status !== "active") return { error: "Only active memberships can be shifted" };
+  if (!current.seat_id) return { error: "Member has no assigned seat to free" };
+  if (current.batch !== "24x7 Batch") return { error: "Only 24x7 memberships can be shifted this way" };
+
+  const { error: updateError } = await supabase
+    .from("memberships")
+    .update({ seat_id: null, batch: input.newBatch, unassigned_location: input.unassignedLocation })
+    .eq("id", input.membershipId);
+
+  if (updateError) return { error: updateError.message };
+
+  const today = new Date().toISOString().slice(0, 10);
+  await supabase.from("membership_events").insert({
+    membership_id: input.membershipId,
+    event_type: "batch_changed",
+    event_date: today,
+    note: `Shifted from 24×7 to ${input.newBatch} · seat freed`,
+  });
+
+  revalidatePath("/dashboard/members");
+  revalidatePath(`/dashboard/members/${input.memberId}`);
+  revalidatePath("/dashboard/seats");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
 export async function pauseMembership(input: {
   membershipId: string;
   memberId: string;

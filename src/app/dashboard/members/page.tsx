@@ -4,7 +4,12 @@ import { KPICard } from "@/components/dashboard/KPICard";
 import { MembersTable } from "@/components/members/MembersTable";
 import { getMemberships, getDailyPasses, getSeatStatuses } from "@/lib/data";
 
-export default async function MembersPage() {
+export default async function MembersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
+  const { filter: initialFilter } = await searchParams;
   const [{ data: rows }, { data: dailyPasses }, { seats }] = await Promise.all([
     getMemberships(),
     getDailyPasses(),
@@ -63,7 +68,7 @@ export default async function MembersPage() {
           />
         </div>
 
-        <MembersTable rows={latestRows} dailyPasses={dailyPasses} allSeats={seats} />
+        <MembersTable rows={latestRows} dailyPasses={dailyPasses} allSeats={seats} initialFilter={initialFilter} />
       </div>
     </>
   );

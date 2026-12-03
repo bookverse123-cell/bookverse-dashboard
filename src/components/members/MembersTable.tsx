@@ -60,13 +60,23 @@ export function MembersTable({
   rows,
   dailyPasses,
   allSeats,
+  initialFilter,
 }: {
   rows: MembershipRow[];
   dailyPasses: DailyPassRow[];
   allSeats: SeatStatus[];
+  initialFilter?: string;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = useState<Filter>(
+    () => (FILTERS.includes(initialFilter as Filter) ? (initialFilter as Filter) : "All"),
+  );
+
+  function setFilterAndSync(f: Filter) {
+    setFilter(f);
+    const params = f === "All" ? "" : `?filter=${encodeURIComponent(f)}`;
+    window.history.replaceState(null, "", `/dashboard/members${params}`);
+  }
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [unassigningId, setUnassigningId] = useState<string | null>(null);
@@ -199,7 +209,7 @@ export function MembersTable({
               {FILTERS.map((f) => (
                 <button
                   key={f}
-                  onClick={() => setFilter(f)}
+                  onClick={() => setFilterAndSync(f)}
                   className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     filter === f
                       ? "bg-white text-ink-text shadow-sm"
@@ -324,7 +334,7 @@ export function MembersTable({
                   >
                     <td className="py-3">
                       <Link
-                        href={`/dashboard/members/${row_.member_id}`}
+                        href={`/dashboard/members/${row_.member_id}${filter !== "All" ? `?from=${encodeURIComponent(filter)}` : ""}`}
                         className="font-medium text-ink-text hover:underline"
                       >
                         {row_.full_name}
@@ -402,7 +412,7 @@ export function MembersTable({
               return (
                 <>
                   <Link
-                    href={`/dashboard/members/${r.member_id}`}
+                    href={`/dashboard/members/${r.member_id}${filter !== "All" ? `?from=${encodeURIComponent(filter)}` : ""}`}
                     onClick={() => { setOpenMenuMembershipId(null); setMenuPosition(null); setMenuTargetRow(null); }}
                     className="flex w-full items-center gap-2 border-b border-parchment-line/60 px-3 py-2 text-left text-xs text-ink-text/75 transition hover:bg-ink-text/5"
                   >
@@ -463,6 +473,7 @@ export function MembersTable({
         {renewTarget && (
           <RenewMembershipModal
             membership={renewTarget}
+            availableSeats={availableSeats}
             onClose={() => setRenewTarget(null)}
             onRenewed={() => setRenewTarget(null)}
           />

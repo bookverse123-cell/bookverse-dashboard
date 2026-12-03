@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { X, Phone, Calendar, MessageCircle, UserPlus, LogOut, ArrowLeftRight } from "lucide-react";
+import { X, Phone, Calendar, MessageCircle, UserPlus, LogOut, ArrowLeftRight, Unlink } from "lucide-react";
 import type { SeatStatus } from "@/lib/types";
 import { AssignSeatModal } from "./AssignSeatModal";
-import { endMembership, sendManualReminder } from "@/app/dashboard/seats/actions";
+import { endMembership, sendManualReminder, unassignSeatFromMembership } from "@/app/dashboard/seats/actions";
 import { ChangeSeatModal } from "./ChangeSeatModal";
 
 function formatDate(d: string | null) {
@@ -34,6 +34,14 @@ export function SeatDetailPanel({
   const availableSeats = allSeats
     .filter((s) => s.is_active && s.occupancy_status === "available")
     .sort((a, b) => a.seat_code.localeCompare(b.seat_code));
+
+  async function handleFreeSeat() {
+    if (!seat.membership_id) return;
+    setBusy(true);
+    await unassignSeatFromMembership({ membershipId: seat.membership_id });
+    setBusy(false);
+    onClose();
+  }
 
   async function handleEndMembership() {
     if (!seat.membership_id) return;
@@ -160,6 +168,15 @@ export function SeatDetailPanel({
               >
                 <ArrowLeftRight size={16} />
                 {availableSeats.length === 0 ? "No unassigned seats available" : "Change seat"}
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.98 }}
+                disabled={busy || !seat.membership_id}
+                onClick={handleFreeSeat}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-ink-line/20 px-4 py-3 text-sm font-medium text-ink-text transition hover:bg-ink-text/5 disabled:opacity-50"
+              >
+                <Unlink size={16} />
+                Free seat only (keep membership)
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.98 }}

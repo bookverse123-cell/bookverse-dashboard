@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PencilLine, PauseCircle, PlayCircle } from "lucide-react";
+import { PencilLine, PauseCircle, PlayCircle, ArrowRightLeft } from "lucide-react";
 import type { MemberHistoryEntry } from "@/lib/types";
 import { MembershipRecordEditModal } from "@/components/members/MembershipRecordEditModal";
 
@@ -142,12 +142,14 @@ export function MemberTimeline({
                     <div key={ev.id} className="flex items-start gap-2 text-xs text-ink-text/50">
                       {ev.event_type === "paused" ? (
                         <PauseCircle size={12} className="mt-0.5 shrink-0 text-brass-soft" />
+                      ) : ev.event_type === "batch_changed" ? (
+                        <ArrowRightLeft size={12} className="mt-0.5 shrink-0 text-muted" />
                       ) : (
                         <PlayCircle size={12} className="mt-0.5 shrink-0 text-sage" />
                       )}
                       <span>
-                        <span className={ev.event_type === "paused" ? "text-brass-soft" : "text-sage"}>
-                          {ev.event_type === "paused" ? "Paused" : "Resumed"}
+                        <span className={ev.event_type === "paused" ? "text-brass-soft" : ev.event_type === "batch_changed" ? "text-ink-text/60" : "text-sage"}>
+                          {ev.event_type === "paused" ? "Paused" : ev.event_type === "batch_changed" ? "Batch changed" : "Resumed"}
                         </span>
                         {" · "}{fmt(ev.event_date)}
                         {ev.note && <span className="text-ink-text/35"> · {ev.note}</span>}

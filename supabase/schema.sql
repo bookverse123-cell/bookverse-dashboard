@@ -578,3 +578,18 @@ alter table membership_events enable row level security;
 
 create policy "authenticated full access" on membership_events for all
   using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+
+-- Expand membership_events event_type to include batch_changed
+do $$
+begin
+  begin
+    alter table membership_events drop constraint membership_events_event_type_check;
+  exception when undefined_object then null;
+  end;
+  begin
+    alter table membership_events
+      add constraint membership_events_event_type_check
+      check (event_type in ('paused', 'resumed', 'batch_changed'));
+  exception when duplicate_object then null;
+  end;
+end $$;

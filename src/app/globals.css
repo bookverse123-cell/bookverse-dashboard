@@ -37,6 +37,23 @@ h1, h2, h3, h4, .font-display {
   font-family: var(--font-mono), ui-monospace, monospace;
 }
 
+@keyframes locker-warn {
+  0%, 49% {
+    background-color: rgb(197 107 82 / 0.25);
+    border-color: rgb(197 107 82 / 0.9);
+    box-shadow: 0 0 10px 2px rgb(197 107 82 / 0.5);
+  }
+  50%, 100% {
+    background-color: rgb(197 107 82 / 0.05);
+    border-color: rgb(197 107 82 / 0.2);
+    box-shadow: none;
+  }
+}
+
+.locker-expiring {
+  animation: locker-warn 0.9s step-end infinite;
+}
+
 /* subtle grain/texture overlay used on auth + hero surfaces */
 .grain::before {
   content: "";

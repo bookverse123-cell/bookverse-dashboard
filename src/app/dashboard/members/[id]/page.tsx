@@ -7,6 +7,7 @@ import { MemberTimeline } from "@/components/members/MemberTimeline";
 import { MemberBatchEditor } from "@/components/members/MemberBatchEditor";
 import { MemberDetailActions } from "@/components/members/MemberDetailActions";
 import { MemberConversionAction } from "@/components/members/MemberConversionAction";
+import { MemberBatchShiftAction } from "@/components/members/MemberBatchShiftAction";
 import { MemberPauseAction } from "@/components/members/MemberPauseAction";
 import { getSeatStatuses } from "@/lib/data";
 
@@ -17,10 +18,14 @@ function unassignedLocationLabel(location: "reading_commons" | "nook" | null | u
 
 export default async function MemberDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { id } = await params;
+  const { from } = await searchParams;
+  const backHref = from ? `/dashboard/members?filter=${encodeURIComponent(from)}` : "/dashboard/members";
   const [detail, seats] = await Promise.all([getMemberDetail(id), getSeatStatuses()]);
   if (!detail) notFound();
 
@@ -69,7 +74,7 @@ export default async function MemberDetailPage({
         {/* Back link */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/dashboard/members"
+            href={backHref}
             className="inline-flex items-center gap-1.5 text-sm text-ink-text/50 transition hover:text-ink-text"
           >
             <ChevronLeft size={16} />
@@ -133,6 +138,20 @@ export default async function MemberDetailPage({
                 paused_at: latestMembership.paused_at,
               }}
               availableSeats={availableSeats}
+            />
+          </div>
+        )}
+
+        {latestMembership && (
+          <div className="flex flex-wrap gap-3">
+            <MemberBatchShiftAction
+              membership={{
+                membership_id: latestMembership.membership_id,
+                member_id: detail.member_id,
+                batch: latestMembership.batch,
+                seat_code: latestMembership.seat_code,
+                status: latestMembership.status,
+              }}
             />
           </div>
         )}

@@ -224,6 +224,7 @@ export type RenewInput = {
   cashAmount?: number;
   upiAmount?: number;
   remarks?: string;
+  newSeatId?: string;
 };
 
 export async function renewMembership(input: RenewInput) {
@@ -255,6 +256,29 @@ export async function renewMembership(input: RenewInput) {
 
   if (fetchError || !current) {
     return { error: "Membership not found" };
+  }
+
+  // Resolve which seat_id the new membership should get
+  let resolvedSeatId = current.seat_id;
+
+  if (input.newSeatId) {
+    const { data: chosenSeat } = await supabase
+      .from("seat_status")
+      .select("seat_id, is_active, occupancy_status")
+      .eq("seat_id", input.newSeatId)
+      .maybeSingle();
+    if (!chosenSeat || !chosenSeat.is_active) return { error: "Selected seat not found" };
+    if (chosenSeat.occupancy_status !== "available") return { error: "Selected seat is already occupied" };
+    resolvedSeatId = input.newSeatId;
+  } else if (current.seat_id) {
+    const { data: oldSeat } = await supabase
+      .from("seat_status")
+      .select("occupancy_status, seat_code")
+      .eq("seat_id", current.seat_id)
+      .maybeSingle();
+    if (oldSeat && oldSeat.occupancy_status !== "available") {
+      return { seatConflict: true as const, oldSeatCode: oldSeat.seat_code as string };
+    }
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -290,7 +314,7 @@ export async function renewMembership(input: RenewInput) {
     .from("memberships")
     .insert({
       member_id: current.member_id,
-      seat_id: current.seat_id,
+      seat_id: resolvedSeatId,
       start_date: newStart,
       end_date: newEnd,
       amount_paid: input.amount,
