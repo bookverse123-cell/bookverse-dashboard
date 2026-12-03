@@ -2,7 +2,7 @@ import { Users, UserCheck, AlertTriangle, IndianRupee } from "lucide-react";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { KPICard } from "@/components/dashboard/KPICard";
 import { MembersTable } from "@/components/members/MembersTable";
-import { getMemberships, getDailyPasses, getSeatStatuses } from "@/lib/data";
+import { getMemberships, getDailyPasses, getSeatStatuses, getLockerStatuses } from "@/lib/data";
 
 export default async function MembersPage({
   searchParams,
@@ -10,11 +10,13 @@ export default async function MembersPage({
   searchParams: Promise<{ filter?: string }>;
 }) {
   const { filter: initialFilter } = await searchParams;
-  const [{ data: rows }, { data: dailyPasses }, { seats }] = await Promise.all([
+  const [{ data: rows }, { data: dailyPasses }, { seats }, { lockers }] = await Promise.all([
     getMemberships(),
     getDailyPasses(),
     getSeatStatuses(),
+    getLockerStatuses(),
   ]);
+  const availableLockers = lockers.filter((l) => l.is_active && l.allocation_status !== "active");
 
   function isNewerMembership(a: (typeof rows)[number], b: (typeof rows)[number]) {
     if (a.start_date !== b.start_date) return a.start_date > b.start_date;
@@ -68,7 +70,7 @@ export default async function MembersPage({
           />
         </div>
 
-        <MembersTable rows={latestRows} dailyPasses={dailyPasses} allSeats={seats} initialFilter={initialFilter} />
+        <MembersTable rows={latestRows} dailyPasses={dailyPasses} allSeats={seats} availableLockers={availableLockers} initialFilter={initialFilter} />
       </div>
     </>
   );

@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, MessageCircle, Phone, Ticket, Trash2, RefreshCw, Eye, ArrowLeftRight, UserPlus, LogOut, MoreVertical } from "lucide-react";
-import type { MembershipRow, DailyPassRow, SeatStatus } from "@/lib/types";
+import type { MembershipRow, DailyPassRow, SeatStatus, LockerStatus } from "@/lib/types";
 import { sendManualReminder, unassignSeatFromMembership } from "@/app/dashboard/seats/actions";
 import { deleteDailyPass } from "@/app/dashboard/members/actions";
 import Link from "next/link";
@@ -60,11 +60,13 @@ export function MembersTable({
   rows,
   dailyPasses,
   allSeats,
+  availableLockers = [],
   initialFilter,
 }: {
   rows: MembershipRow[];
   dailyPasses: DailyPassRow[];
   allSeats: SeatStatus[];
+  availableLockers?: LockerStatus[];
   initialFilter?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -466,6 +468,7 @@ export function MembersTable({
         )}
         {showUnassignedModal && (
           <AddUnassignedMemberModal
+            availableLockers={availableLockers}
             onClose={() => setShowUnassignedModal(false)}
             onAdded={() => setShowUnassignedModal(false)}
           />

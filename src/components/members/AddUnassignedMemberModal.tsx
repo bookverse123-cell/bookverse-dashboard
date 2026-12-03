@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, ChevronLeft, Lock } from "lucide-react";
 import { BATCH_OPTIONS, type BatchOption } from "@/lib/batches";
+import type { LockerStatus } from "@/lib/types";
 import { addUnassignedMembership } from "@/app/dashboard/members/actions";
+import { allocateLocker } from "@/app/dashboard/lockers/actions";
 import { DatePopover } from "@/components/ui/DatePopover";
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -19,6 +21,9 @@ const DURATION_OPTIONS = [
 
 type TenureMode = "duration" | "custom";
 type UnassignedLocation = "reading_commons" | "nook";
+type PaymentMethod = "cash" | "upi" | "card" | "bank_transfer" | "other" | "upi_cash";
+type LockerPaymentMethod = "cash" | "upi" | "cash_upi";
+type LockerDuration = 1 | 3;
 
 function addDaysToIsoDate(start: string, days: number) {
   const [year, month, day] = start.split("-").map(Number);
@@ -27,15 +32,23 @@ function addDaysToIsoDate(start: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-type PaymentMethod = "cash" | "upi" | "card" | "bank_transfer" | "other" | "upi_cash";
+function addMonthsToDate(start: string, months: number) {
+  const [year, month, day] = start.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + months, day));
+  return date.toISOString().slice(0, 10);
+}
 
 export function AddUnassignedMemberModal({
+  availableLockers = [],
   onClose,
   onAdded,
 }: {
+  availableLockers?: LockerStatus[];
   onClose: () => void;
   onAdded: () => void;
 }) {
+  // Step 1
+  const [step, setStep] = useState<1 | 2>(1);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("+91");
   const [email, setEmail] = useState("");
@@ -50,26 +63,45 @@ export function AddUnassignedMemberModal({
   const [upiAmount, setUpiAmount] = useState(0);
   const [unassignedLocation, setUnassignedLocation] = useState<UnassignedLocation>("reading_commons");
   const [remarks, setRemarks] = useState("");
+
+  // Step 2: locker
+  const [wantsLocker, setWantsLocker] = useState<boolean | null>(null);
+  const [lockerId, setLockerId] = useState(availableLockers[0]?.locker_id ?? "");
+  const [lockerStartDate, setLockerStartDate] = useState(todayStr());
+  const [lockerDurationMode, setLockerDurationMode] = useState<"1" | "3" | "custom">("1");
+  const [lockerEndDate, setLockerEndDate] = useState(addMonthsToDate(todayStr(), 1));
+  const [lockerPrice, setLockerPrice] = useState(0);
+  const [lockerPaymentMethod, setLockerPaymentMethod] = useState<LockerPaymentMethod>("cash");
+  const [lockerCashAmount, setLockerCashAmount] = useState(0);
+  const [lockerUpiAmount, setLockerUpiAmount] = useState(0);
+  const [lockerNotes, setLockerNotes] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function goToStep2(e: React.FormEvent) {
+    e.preventDefault();
+    if (tenureMode === "custom" && endDate <= startDate) { setError("End date must be after start date"); return; }
+    if (paymentMethod === "upi_cash") {
+      if (cashAmount <= 0 || upiAmount <= 0) { setError("Enter both cash and UPI amounts"); return; }
+      if (cashAmount + upiAmount !== amount) { setError("Cash + UPI must match amount paid"); return; }
+    }
+    setError(null);
+    setLockerStartDate(startDate);
+    setLockerEndDate(addMonthsToDate(startDate, 1));
+    setStep(2);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (paymentMethod === "upi_cash") {
-      if (cashAmount <= 0 || upiAmount <= 0) {
-        setError("Enter both cash and UPI amounts");
-        return;
+    if (wantsLocker) {
+      if (!lockerId) { setError("Select a locker"); return; }
+      if (lockerDurationMode === "custom" && lockerEndDate <= lockerStartDate) { setError("Locker end date must be after start date"); return; }
+      if (lockerPaymentMethod === "cash_upi") {
+        if (lockerCashAmount <= 0 || lockerUpiAmount <= 0) { setError("Enter both locker cash and UPI amounts"); return; }
+        if (lockerCashAmount + lockerUpiAmount !== lockerPrice) { setError("Locker cash + UPI must match locker price"); return; }
       }
-      if (cashAmount + upiAmount !== amount) {
-        setError("Cash + UPI must match amount paid");
-        return;
-      }
-    }
-
-    if (tenureMode === "custom" && endDate <= startDate) {
-      setError("End date must be after start date");
-      return;
     }
 
     setLoading(true);
@@ -96,13 +128,35 @@ export function AddUnassignedMemberModal({
       setLoading(false);
     }
 
-    if (res?.error) {
-      setError(res.error);
-      return;
+    if (res?.error) { setError(res.error); return; }
+    if (!res?.memberId) { onAdded(); return; }
+
+    if (wantsLocker && res.memberId) {
+      setLoading(true);
+      const lockerRes = await allocateLocker({
+        lockerId,
+        memberId: res.memberId,
+        startDate: lockerStartDate,
+        durationMonths: lockerDurationMode === "custom" ? null : (Number(lockerDurationMode) as LockerDuration),
+        endDate: lockerDurationMode === "custom" ? lockerEndDate : undefined,
+        price: lockerPrice,
+        paymentMethod: lockerPaymentMethod,
+        cashAmount: lockerPaymentMethod === "cash_upi" ? lockerCashAmount : undefined,
+        upiAmount: lockerPaymentMethod === "cash_upi" ? lockerUpiAmount : undefined,
+        notes: lockerNotes || undefined,
+      });
+      setLoading(false);
+      if (lockerRes?.error) {
+        setError(`Member added, but locker allocation failed: ${lockerRes.error}`);
+        return;
+      }
     }
 
     onAdded();
   }
+
+  const inputCls = "w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30";
+  const labelCls = "block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5";
 
   return (
     <>
@@ -123,244 +177,233 @@ export function AddUnassignedMemberModal({
         <div className="flex items-start justify-between px-6 pb-0 pt-6 sm:px-8">
           <div>
             <span className="font-mono text-xs uppercase tracking-[0.2em] text-ink-text/40">
-              Unassigned membership
+              Unassigned membership · Step {step} of 2
             </span>
-            <h2 className="font-display text-2xl text-ink-text mt-1">Add member (no fixed seat)</h2>
+            <h2 className="font-display text-2xl text-ink-text mt-1">
+              {step === 1 ? "Add member (no fixed seat)" : "Locker allocation"}
+            </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-full p-2 text-ink-text/40 transition hover:bg-ink-text/5 hover:text-ink-text"
-          >
+          <button onClick={onClose} className="rounded-full p-2 text-ink-text/40 transition hover:bg-ink-text/5 hover:text-ink-text">
             <X size={20} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 flex-1 space-y-4 overflow-y-auto px-6 pb-6 sm:px-8 sm:pb-8">
-          <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">
-              Member name
-            </label>
-            <input
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Full name"
-              className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {step === 1 ? (
+          <form onSubmit={goToStep2} className="mt-6 flex-1 space-y-4 overflow-y-auto px-6 pb-6 sm:px-8 sm:pb-8">
             <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Phone</label>
-              <input
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91..."
-                className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-              />
+              <label className={labelCls}>Member name</label>
+              <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className={inputCls} />
             </div>
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Email (optional)</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-              />
-            </div>
-          </div>
 
-          <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
-            <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50">
-              Membership range
-            </label>
-            <div className="flex flex-wrap gap-3">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="tenureMode"
-                  value="duration"
-                  checked={tenureMode === "duration"}
-                  onChange={() => setTenureMode("duration")}
-                  className="accent-brass"
-                />
-                <span className="text-sm text-ink-text">By duration</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="tenureMode"
-                  value="custom"
-                  checked={tenureMode === "custom"}
-                  onChange={() => setTenureMode("custom")}
-                  className="accent-brass"
-                />
-                <span className="text-sm text-ink-text">Custom dates</span>
-              </label>
-            </div>
-          </div>
-
-          <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
-            <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50">
-              Unassigned location
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {([
-                { value: "reading_commons", label: "Reading Commons" },
-                { value: "nook", label: "Nook" },
-              ] as const).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setUnassignedLocation(option.value)}
-                  className={`rounded-lg border px-3 py-2 text-sm transition ${
-                    unassignedLocation === option.value
-                      ? "border-brass bg-brass/10 text-brass-soft"
-                      : "border-parchment-line bg-white/70 text-ink-text/70 hover:bg-ink-text/5"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Start date</label>
-              <DatePopover value={startDate} onChange={setStartDate} />
-            </div>
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">
-                {tenureMode === "duration" ? "Duration" : "End date"}
-              </label>
-              {tenureMode === "duration" ? (
-                <select
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value) as 1 | 2 | 3 | 4 | 6)}
-                  className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                >
-                  {DURATION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              ) : (
-                <DatePopover value={endDate} onChange={setEndDate} min={startDate} />
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Batch</label>
-              <select
-                value={batch}
-                onChange={(e) => setBatch(e.target.value as BatchOption)}
-                className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-              >
-                {BATCH_OPTIONS.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Amount paid (₹)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={amount === 0 ? "" : String(amount)}
-                  onChange={(e) => {
-                    const v = e.target.value.replace(/\D/g, "");
-                    setAmount(v ? Number(v) : 0);
-                  }}
-                  placeholder="0"
-                  className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                />
+                <label className={labelCls}>Phone</label>
+                <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91..." className={inputCls} />
               </div>
               <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Payment method</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                >
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI</option>
-                  <option value="upi_cash">UPI + Cash</option>
-                  <option value="card">Card</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="other">Other</option>
+                <label className={labelCls}>Email (optional)</label>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className={inputCls} />
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
+              <label className={labelCls}>Membership range</label>
+              <div className="flex flex-wrap gap-3">
+                {(["duration", "custom"] as const).map((m) => (
+                  <label key={m} className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="tenureMode" value={m} checked={tenureMode === m} onChange={() => setTenureMode(m)} className="accent-brass" />
+                    <span className="text-sm text-ink-text">{m === "duration" ? "By duration" : "Custom dates"}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
+              <label className={labelCls}>Unassigned location</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([{ value: "reading_commons", label: "Reading Commons" }, { value: "nook", label: "Nook" }] as const).map((opt) => (
+                  <button key={opt.value} type="button" onClick={() => setUnassignedLocation(opt.value)}
+                    className={`rounded-lg border px-3 py-2 text-sm transition ${unassignedLocation === opt.value ? "border-brass bg-brass/10 text-brass-soft" : "border-parchment-line bg-white/70 text-ink-text/70 hover:bg-ink-text/5"}`}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className={labelCls}>Start date</label>
+                <DatePopover value={startDate} onChange={setStartDate} />
+              </div>
+              <div>
+                <label className={labelCls}>{tenureMode === "duration" ? "Duration" : "End date"}</label>
+                {tenureMode === "duration" ? (
+                  <select value={duration} onChange={(e) => setDuration(Number(e.target.value) as 1 | 2 | 3 | 4 | 6)} className={inputCls}>
+                    {DURATION_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  </select>
+                ) : (
+                  <DatePopover value={endDate} onChange={setEndDate} min={startDate} />
+                )}
+              </div>
+              <div>
+                <label className={labelCls}>Batch</label>
+                <select value={batch} onChange={(e) => setBatch(e.target.value as BatchOption)} className={inputCls}>
+                  {BATCH_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                 </select>
               </div>
             </div>
 
-            {paymentMethod === "upi_cash" && (
-              <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Cash amount (₹)</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    value={cashAmount === 0 ? "" : String(cashAmount)}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, "");
-                      setCashAmount(v ? Number(v) : 0);
-                    }}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                  />
+                  <label className={labelCls}>Amount paid (₹)</label>
+                  <input type="text" inputMode="numeric" required value={amount === 0 ? "" : String(amount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
                 </div>
                 <div>
-                  <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">UPI amount (₹)</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    value={upiAmount === 0 ? "" : String(upiAmount)}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, "");
-                      setUpiAmount(v ? Number(v) : 0);
-                    }}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                  />
+                  <label className={labelCls}>Payment method</label>
+                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)} className={inputCls}>
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="upi_cash">UPI + Cash</option>
+                    <option value="card">Card</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="other">Other</option>
+                  </select>
                 </div>
               </div>
+              {paymentMethod === "upi_cash" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Cash amount (₹)</label>
+                    <input type="text" inputMode="numeric" required value={cashAmount === 0 ? "" : String(cashAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCashAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>UPI amount (₹)</label>
+                    <input type="text" inputMode="numeric" required value={upiAmount === 0 ? "" : String(upiAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setUpiAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className={labelCls}>Remarks (optional)</label>
+              <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Any notes about this membership…" rows={2} className={`${inputCls} resize-none`} />
+            </div>
+
+            {error && <p className="rounded-lg border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-sm text-terracotta">{error}</p>}
+
+            <motion.button type="submit" whileTap={{ scale: 0.98 }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink-text px-4 py-3 text-sm font-medium text-parchment transition hover:bg-ink">
+              Next: locker option →
+            </motion.button>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-6 flex-1 space-y-4 overflow-y-auto px-6 pb-6 sm:px-8 sm:pb-8">
+            <button type="button" onClick={() => { setStep(1); setError(null); }} className="inline-flex items-center gap-1 text-sm text-ink-text/50 hover:text-ink-text transition">
+              <ChevronLeft size={15} /> Back to member details
+            </button>
+
+            <div className="space-y-2 rounded-lg border border-parchment-line/80 bg-white/50 p-3">
+              <label className={labelCls}>Does this member want a locker?</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([{ value: true, label: availableLockers.length === 0 ? "Yes (none available)" : "Yes, allocate locker" }, { value: false, label: "No, skip" }] as const).map((opt) => (
+                  <button
+                    key={String(opt.value)}
+                    type="button"
+                    disabled={opt.value && availableLockers.length === 0}
+                    onClick={() => setWantsLocker(opt.value)}
+                    className={`rounded-lg border px-3 py-2 text-sm transition ${
+                      wantsLocker === opt.value
+                        ? opt.value ? "border-brass bg-brass/10 text-brass-soft" : "border-sage/40 bg-sage/10 text-sage"
+                        : "border-parchment-line bg-white/70 text-ink-text/70 hover:bg-ink-text/5 disabled:opacity-40 disabled:cursor-not-allowed"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {wantsLocker && (
+              <>
+                <div>
+                  <label className={labelCls}><Lock size={12} className="inline mr-1" />Locker</label>
+                  <select value={lockerId} onChange={(e) => setLockerId(e.target.value)} className={inputCls}>
+                    {availableLockers.map((l) => (
+                      <option key={l.locker_id} value={l.locker_id}>{l.locker_code}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Locker start date</label>
+                    <DatePopover value={lockerStartDate} onChange={(d) => { setLockerStartDate(d); if (lockerDurationMode !== "custom") setLockerEndDate(addMonthsToDate(d, Number(lockerDurationMode))); }} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Duration</label>
+                    <select value={lockerDurationMode} onChange={(e) => { const v = e.target.value as "1" | "3" | "custom"; setLockerDurationMode(v); if (v !== "custom") setLockerEndDate(addMonthsToDate(lockerStartDate, Number(v))); }} className={inputCls}>
+                      <option value="1">1 Month</option>
+                      <option value="3">3 Months</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                </div>
+
+                {lockerDurationMode === "custom" && (
+                  <div>
+                    <label className={labelCls}>Locker end date</label>
+                    <DatePopover value={lockerEndDate} onChange={setLockerEndDate} min={lockerStartDate} />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Locker price (₹)</label>
+                    <input type="text" inputMode="numeric" value={lockerPrice === 0 ? "" : String(lockerPrice)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setLockerPrice(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Payment method</label>
+                    <select value={lockerPaymentMethod} onChange={(e) => setLockerPaymentMethod(e.target.value as LockerPaymentMethod)} className={inputCls}>
+                      <option value="cash">Cash</option>
+                      <option value="upi">UPI</option>
+                      <option value="cash_upi">Cash + UPI</option>
+                    </select>
+                  </div>
+                </div>
+
+                {lockerPaymentMethod === "cash_upi" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelCls}>Cash amount (₹)</label>
+                      <input type="text" inputMode="numeric" value={lockerCashAmount === 0 ? "" : String(lockerCashAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setLockerCashAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>UPI amount (₹)</label>
+                      <input type="text" inputMode="numeric" value={lockerUpiAmount === 0 ? "" : String(lockerUpiAmount)} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setLockerUpiAmount(v ? Number(v) : 0); }} placeholder="0" className={inputCls} />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className={labelCls}>Locker notes (optional)</label>
+                  <textarea value={lockerNotes} onChange={(e) => setLockerNotes(e.target.value)} placeholder="Any notes about the locker…" rows={2} className={`${inputCls} resize-none`} />
+                </div>
+              </>
             )}
-          </div>
 
-          <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-ink-text/50 mb-1.5">Remarks (optional)</label>
-            <textarea
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              placeholder="Any notes about this membership…"
-              rows={2}
-              className="w-full rounded-lg border border-parchment-line bg-white/70 px-3 py-2.5 text-sm text-ink-text outline-none focus:border-brass focus:ring-2 focus:ring-brass/30 resize-none"
-            />
-          </div>
+            {error && <p className="rounded-lg border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-sm text-terracotta">{error}</p>}
 
-          {error && (
-            <p className="rounded-lg border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-sm text-terracotta">
-              {error}
-            </p>
-          )}
-
-          <motion.button
-            type="submit"
-            disabled={loading}
-            whileTap={{ scale: 0.98 }}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink-text px-4 py-3 text-sm font-medium text-parchment transition hover:bg-ink disabled:opacity-50"
-          >
-            {loading && <Loader2 size={16} className="animate-spin" />}
-            {loading ? "Saving…" : "Add unassigned member"}
-          </motion.button>
-        </form>
+            <motion.button
+              type="submit"
+              disabled={loading || wantsLocker === null}
+              whileTap={{ scale: 0.98 }}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink-text px-4 py-3 text-sm font-medium text-parchment transition hover:bg-ink disabled:opacity-50"
+            >
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              {loading ? "Saving…" : wantsLocker ? "Add member & allocate locker" : "Add unassigned member"}
+            </motion.button>
+          </form>
+        )}
       </motion.div>
     </>
   );

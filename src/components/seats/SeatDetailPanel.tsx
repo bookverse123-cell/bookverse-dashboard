@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X, Phone, Calendar, MessageCircle, UserPlus, LogOut, ArrowLeftRight, Unlink } from "lucide-react";
-import type { SeatStatus } from "@/lib/types";
+import type { SeatStatus, LockerStatus } from "@/lib/types";
 import { AssignSeatModal } from "./AssignSeatModal";
 import { endMembership, sendManualReminder, unassignSeatFromMembership } from "@/app/dashboard/seats/actions";
 import { ChangeSeatModal } from "./ChangeSeatModal";
@@ -20,10 +20,12 @@ function formatDate(d: string | null) {
 export function SeatDetailPanel({
   seat,
   allSeats,
+  availableLockers = [],
   onClose,
 }: {
   seat: SeatStatus;
   allSeats: SeatStatus[];
+  availableLockers?: LockerStatus[];
   onClose: () => void;
 }) {
   const [showAssign, setShowAssign] = useState(false);
@@ -209,6 +211,7 @@ export function SeatDetailPanel({
       {showAssign && (
         <AssignSeatModal
           seat={seat}
+          availableLockers={availableLockers}
           onClose={() => setShowAssign(false)}
           onAssigned={() => {
             setShowAssign(false);

@@ -189,7 +189,7 @@ export async function assignSeat(input: AssignSeatInput) {
   if (paymentError) return { error: paymentError.message };
 
   revalidateAll();
-  return { success: true };
+  return { success: true, memberId };
 }
 
 export async function endMembership(membershipId: string) {

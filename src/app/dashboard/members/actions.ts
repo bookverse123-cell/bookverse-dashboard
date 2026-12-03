@@ -241,7 +241,7 @@ export async function addUnassignedMembership(input: AddUnassignedMembershipInpu
   revalidatePath("/dashboard/finance");
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/seats");
-  return { success: true };
+  return { success: true, memberId };
 }
 
 export async function addDailyPass(input: DailyPassInput) {

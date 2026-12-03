@@ -4,6 +4,7 @@ import { useMemo, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { SeatStatus } from "@/lib/types";
 import { SeatDetailPanel } from "./SeatDetailPanel";
+import type { LockerStatus } from "@/lib/types";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const S = 3.2;        // seat size
@@ -107,8 +108,10 @@ interface TooltipState {
 // ─── main component ────────────────────────────────────────────────────────────
 export function FloorPlan({
   seats,
+  availableLockers = [],
 }: {
   seats: SeatStatus[];
+  availableLockers?: LockerStatus[];
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tooltip, setTooltip]       = useState<TooltipState | null>(null);
@@ -230,6 +233,7 @@ export function FloorPlan({
           <SeatDetailPanel
             seat={selectedSeat}
             allSeats={seats}
+            availableLockers={availableLockers}
             onClose={() => setSelectedId(null)}
           />
         )}
