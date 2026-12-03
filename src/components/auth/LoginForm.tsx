@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { resolveLoginEmail } from "@/app/login/actions";
 
 export function LoginForm() {
   const router = useRouter();
@@ -16,29 +17,13 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function toLoginEmail(value: string) {
-    const trimmed = value.trim().toLowerCase();
-
-    if (!trimmed) {
-      return "";
-    }
-
-    if (trimmed.includes("@")) {
-      return trimmed;
-    }
-
-    return `${trimmed}@bookverse.in`;
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: toLoginEmail(identifier),
-      password,
-    });
+    const email = await resolveLoginEmail(identifier);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
       setError(error.message);
